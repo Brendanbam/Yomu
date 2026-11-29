@@ -72,6 +72,12 @@ class PageColorizer(
     val isEnabled: Boolean
         get() = readerPreferences.colorizePages.get() && server.isNotEmpty()
 
+    /** Titles the server has no anime for, which it leaves black and white, so their pages aren't sent again. */
+    private val withoutAnime = ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether pages of the manga called [title] may get colored. */
+    fun canColor(title: String): Boolean = isEnabled && title !in withoutAnime
+
     private val server: String
         get() = readerPreferences.colorizeServer.get().trim().trimEnd('/')
             .let { if (it.isEmpty() || "://" in it) it else "http://$it" }
@@ -81,7 +87,7 @@ class PageColorizer(
      * color it after the manga's anime. Blocks while the server works.
      */
     fun colorize(title: String, original: () -> InputStream): InputStream {
-        if (!isEnabled) return original()
+        if (!canColor(title)) return original()
 
         val bytes = original().use { it.readBytes() }
         val key = Hash.sha256(bytes + title.toByteArray())
@@ -105,7 +111,7 @@ class PageColorizer(
             return bytes.inputStream()
         }
 
-        val colored = try {
+        val (outcome, colored) = try {
             request(title, bytes)
         } catch (e: IOException) {
             logcat(LogPriority.WARN, e) { "Couldn't colorize a page" }
@@ -113,11 +119,15 @@ class PageColorizer(
             ContextCompat.getMainExecutor(context).execute { context.toast(MR.strings.yomu_colorize_unreachable) }
             return bytes.inputStream()
         }
-        save(cached, colored)
+        when (outcome) {
+            "anime" -> save(cached, colored)
+            "none" -> withoutAnime += title
+        }
         return colored.inputStream()
     }
 
-    private fun request(title: String, bytes: ByteArray): ByteArray {
+    /** What the server did with the page, as its `X-Colorized` header says, and the page it sent back. */
+    private fun request(title: String, bytes: ByteArray): Pair<String?, ByteArray> {
         val url = "$server/colorize".toHttpUrlOrNull()?.newBuilder()
             ?.addQueryParameter("title", title)
             ?.build()
@@ -128,7 +138,7 @@ class PageColorizer(
             .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Colorizer answered ${response.code}")
-            response.body.bytes()
+            response.header("X-Colorized") to response.body.bytes()
         }
     }
 

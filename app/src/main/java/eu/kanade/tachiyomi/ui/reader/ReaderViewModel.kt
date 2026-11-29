@@ -517,12 +517,15 @@ class ReaderViewModel(
      * [readWithoutWaitingForColors] stops it. Pages that fail to load are left as they are.
      */
     private suspend fun colorizeChapter(chapter: ReaderChapter, onProgress: ((Int, Int) -> Unit)? = null) {
-        if (!pageColorizer.isEnabled) return
+        val title = manga?.title ?: return
+        if (!pageColorizer.canColor(title)) return
         val pages = chapter.pages ?: return
         val pageLoader = chapter.pageLoader ?: return
         withContext(Dispatchers.IO) {
             for ((index, page) in pages.withIndex()) {
                 if (onProgress != null && skipColorizing) return@withContext
+                // The first page tells whether the series has an anime to color it after
+                if (!pageColorizer.canColor(title)) return@withContext
                 onProgress?.invoke(index, pages.size)
                 if (page.status != Page.State.Ready) {
                     launch { pageLoader.loadPage(page) }
