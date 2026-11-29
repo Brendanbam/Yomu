@@ -37,7 +37,9 @@ from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection  # no
 
 PIXART = "PixArt-alpha/PixArt-XL-2-1024-MS"
 STEPS = 10
-TOP_K = 16
+# Reference patches per quarter of the page. Each adds about 600 tokens to every step; 16 in all fit a 12 GB GPU,
+# where the demo's 80 spill into system memory and take minutes a page
+TOP_K = 4
 SEED = 0
 DTYPE = torch.float16
 
@@ -82,7 +84,7 @@ class CobraColorizer:
         self.image_processor = CLIPImageProcessor()
         self.image_encoder = CLIPVisionModelWithProjection.from_pretrained(
             os.path.join(cobra, "image_encoder"),
-        ).to("cuda")
+        ).to("cuda", dtype=DTYPE)
 
         self.gsrp = MultiHiddenResNetModel([128, 128, 256, 512, 512], 5)
         self.gsrp.load_state_dict(
