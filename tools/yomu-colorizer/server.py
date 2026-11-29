@@ -2,9 +2,9 @@
 
 Yomu POSTs a page image to /colorize?title=<manga title> and gets a JPEG back. When the manga has an anime, the page
 is colored after the anime's art with Cobra (cobra_colorizer.py); otherwise with manga-colorization-v2
-(https://github.com/qweasdd/manga-colorization-v2). setup.ps1 clones both next to this file. Either way only the
-model's colors are used: they're laid over the page's own lightness, which keeps line art and lettering as sharp as
-the original.
+(https://github.com/qweasdd/manga-colorization-v2). setup.ps1 clones both next to this file. Both work at a lower
+resolution than the page, so their colors are laid over the page with whichever lightness is darker: the page's
+keeps line art and lettering as sharp as the original, the model's keeps colored areas from washing out.
 """
 
 import argparse
@@ -97,7 +97,7 @@ class Colorizer:
 
         colored = cv2.resize(colored, (gray.shape[1], gray.shape[0]), interpolation=cv2.INTER_CUBIC)
         ycrcb = cv2.cvtColor(cv2.cvtColor(colored, cv2.COLOR_RGB2BGR), cv2.COLOR_BGR2YCrCb)
-        ycrcb[:, :, 0] = gray
+        ycrcb[:, :, 0] = np.minimum(ycrcb[:, :, 0], gray)
         result = cv2.cvtColor(ycrcb, cv2.COLOR_YCrCb2BGR)
 
         ok, encoded = cv2.imencode(".jpg", result, [cv2.IMWRITE_JPEG_QUALITY, 92])
