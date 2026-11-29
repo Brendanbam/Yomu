@@ -71,9 +71,11 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
@@ -94,7 +96,9 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
+import java.io.IOException
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -366,7 +370,7 @@ class ReaderViewModel(
                 )
 
                 chapterList = loadChapterList()
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id }, colorizeFirst = true)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -383,8 +387,18 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        colorizeFirst: Boolean = false,
     ): ViewerChapters {
         loader.loadChapter(chapter)
+        if (colorizeFirst) {
+            try {
+                colorizeChapter(chapter) { done, total ->
+                    mutableState.update { it.copy(colorizingPages = done to total) }
+                }
+            } finally {
+                mutableState.update { it.copy(colorizingPages = null) }
+            }
+        }
 
         val chapterPos = chapterList.indexOf(chapter)
         val newChapters = ViewerChapters(
@@ -426,6 +440,8 @@ class ReaderViewModel(
 
             try {
                 loadChapter(loader, chapter)
+                // The chapter is already showing, so it's colored while it's read rather than before
+                colorizeChapter(chapter)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -446,7 +462,7 @@ class ReaderViewModel(
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
         try {
             withContext(Dispatchers.IO) {
-                loadChapter(loader, chapter)
+                loadChapter(loader, chapter, colorizeFirst = true)
             }
         } catch (e: Throwable) {
             if (e is CancellationException) {
@@ -477,6 +493,38 @@ class ReaderViewModel(
                 }
             }
             preload(nextChapter)
+            colorizeChapter(nextChapter)
+        }
+    }
+
+    /**
+     * Colors every page of [chapter] when colorizing is on, as coloring after anime art takes too long to do as
+     * pages are turned. [onProgress] gets the pages done and the total. Pages that fail to load are left as they are.
+     */
+    private suspend fun colorizeChapter(chapter: ReaderChapter, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
+        if (!pageColorizer.isEnabled) return
+        val pages = chapter.pages ?: return
+        val pageLoader = chapter.pageLoader ?: return
+        withContext(Dispatchers.IO) {
+            pages.forEachIndexed { index, page ->
+                onProgress(index, pages.size)
+                if (page.status != Page.State.Ready) {
+                    launch { pageLoader.loadPage(page) }
+                    // A page whose load gets cancelled goes back to the queue, so it isn't waited on forever
+                    withTimeoutOrNull(PAGE_LOAD_TIMEOUT) {
+                        page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
+                    }
+                }
+                if (page.status == Page.State.Ready) {
+                    try {
+                        // Reading the page colors it and keeps the result for when it's shown
+                        runInterruptible { page.stream?.invoke()?.close() }
+                    } catch (e: IOException) {
+                        logcat(LogPriority.WARN, e) { "Couldn't color page ${page.number}" }
+                    }
+                }
+            }
+            onProgress(pages.size, pages.size)
         }
     }
 
@@ -1086,6 +1134,8 @@ class ReaderViewModel(
         val viewerChapters: ViewerChapters? = null,
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,
+        /** Pages colored and the total while a chapter is colored before it's shown. */
+        val colorizingPages: Pair<Int, Int>? = null,
         val currentPage: Int = -1,
         val dialog: Dialog? = null,
         val menuVisible: Boolean = false,
@@ -1117,3 +1167,5 @@ class ReaderViewModel(
 }
 
 private val PROGRESS_SAVE_DELAY = 2.seconds
+
+private val PAGE_LOAD_TIMEOUT = 2.minutes

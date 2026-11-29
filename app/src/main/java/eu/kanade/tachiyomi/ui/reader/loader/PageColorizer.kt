@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -25,6 +26,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -44,10 +46,11 @@ class PageColorizer(
 ) {
 
     private val client by lazy {
+        // Coloring after anime art takes several seconds a page, more for a series' first page
         networkHelper.client.newBuilder()
             .connectTimeout(3.seconds)
-            .readTimeout(60.seconds)
-            .callTimeout(90.seconds)
+            .readTimeout(2.minutes)
+            .callTimeout(3.minutes)
             .build()
     }
 
@@ -63,13 +66,22 @@ class PageColorizer(
         }
     }
 
-    /** The page from [original], colored when colorizing is on. Blocks while the server works. */
-    fun colorize(original: () -> InputStream): InputStream {
-        val server = readerPreferences.colorizeServer.get().trim().trimEnd('/')
-        if (!readerPreferences.colorizePages.get() || server.isEmpty()) return original()
+    val isEnabled: Boolean
+        get() = readerPreferences.colorizePages.get() && server.isNotEmpty()
+
+    private val server: String
+        get() = readerPreferences.colorizeServer.get().trim().trimEnd('/')
+            .let { if (it.isEmpty() || "://" in it) it else "http://$it" }
+
+    /**
+     * The page from [original], colored when colorizing is on. [title] is the manga's, which the server uses to
+     * color it after the manga's anime. Blocks while the server works.
+     */
+    fun colorize(title: String, original: () -> InputStream): InputStream {
+        if (!isEnabled) return original()
 
         val bytes = original().use { it.readBytes() }
-        val cached = File(cacheDir, Hash.sha256(bytes))
+        val cached = File(cacheDir, Hash.sha256(bytes + title.toByteArray()))
         if (cached.exists()) {
             cached.setLastModified(System.currentTimeMillis())
             return cached.inputStream()
@@ -79,7 +91,7 @@ class PageColorizer(
         }
 
         val colored = try {
-            request(server, bytes)
+            request(title, bytes)
         } catch (e: IOException) {
             logcat(LogPriority.WARN, e) { "Couldn't colorize a page" }
             unreachableUntil = System.currentTimeMillis() + RETRY_AFTER.inWholeMilliseconds
@@ -90,9 +102,13 @@ class PageColorizer(
         return colored.inputStream()
     }
 
-    private fun request(server: String, bytes: ByteArray): ByteArray {
+    private fun request(title: String, bytes: ByteArray): ByteArray {
+        val url = "$server/colorize".toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("title", title)
+            ?.build()
+            ?: throw IOException("Not a valid colorizer address: $server")
         val request = Request.Builder()
-            .url("$server/colorize")
+            .url(url)
             .post(bytes.toRequestBody("application/octet-stream".toMediaType()))
             .build()
         return client.newCall(request).execute().use { response ->

@@ -1251,5 +1251,6 @@
     <string name="yomu_colorize_server">Colorizer address</string>
     <string name="yomu_colorize_server_summary">Shown at the end of the colorizer\'s setup on your PC, like http://192.168.1.20:8746</string>
     <string name="yomu_colorize_server_needed">Set the colorizer address in Settings → Reader first</string>
+    <string name="yomu_colorizing_chapter">Coloring chapter: %1$d of %2$d pages</string>
     <string name="yomu_colorize_unreachable">Can\'t reach the colorizer on your PC, showing pages uncolored</string>
 </resources>
