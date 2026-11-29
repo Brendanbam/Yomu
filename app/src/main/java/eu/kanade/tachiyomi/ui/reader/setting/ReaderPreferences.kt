@@ -167,6 +167,11 @@ class ReaderPreferences(
 
     val invertedColors: Preference<Boolean> = preferenceStore.getBoolean("pref_inverted_colors", false)
 
+    val colorizePages: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_colorize_pages", false)
+
+    /** Address of the colorizer server on the user's PC, e.g. `http://192.168.1.20:8746`. */
+    val colorizeServer: Preference<String> = preferenceStore.getString("pref_reader_colorize_server")
+
     // endregion
 
     // region Controls

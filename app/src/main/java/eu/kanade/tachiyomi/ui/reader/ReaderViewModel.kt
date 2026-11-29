@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
+import eu.kanade.tachiyomi.ui.reader.loader.PageColorizer
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -127,6 +128,7 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val pageColorizer: PageColorizer,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -360,6 +362,7 @@ class ReaderViewModel(
                     ::canLoadAhead,
                     manga,
                     source,
+                    pageColorizer,
                 )
 
                 chapterList = loadChapterList()
