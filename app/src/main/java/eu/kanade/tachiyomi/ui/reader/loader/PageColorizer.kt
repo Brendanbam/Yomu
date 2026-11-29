@@ -25,6 +25,7 @@ import tachiyomi.i18n.MR
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -59,6 +60,8 @@ class PageColorizer(
     @Volatile
     private var unreachableUntil = 0L
 
+    private val inProgress = ConcurrentHashMap<String, Any>()
+
     init {
         scope.launch(Dispatchers.IO) {
             val expired = System.currentTimeMillis() - CACHE_TTL.inWholeMilliseconds
@@ -81,7 +84,19 @@ class PageColorizer(
         if (!isEnabled) return original()
 
         val bytes = original().use { it.readBytes() }
-        val cached = File(cacheDir, Hash.sha256(bytes + title.toByteArray()))
+        val key = Hash.sha256(bytes + title.toByteArray())
+        val cached = File(cacheDir, key)
+        // The page being read and the chapter being colored ahead can ask for the same page at once
+        synchronized(inProgress.computeIfAbsent(key) { Any() }) {
+            try {
+                return colorize(title, bytes, cached)
+            } finally {
+                inProgress.remove(key)
+            }
+        }
+    }
+
+    private fun colorize(title: String, bytes: ByteArray, cached: File): InputStream {
         if (cached.exists()) {
             cached.setLastModified(System.currentTimeMillis())
             return cached.inputStream()
