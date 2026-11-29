@@ -79,12 +79,18 @@ class Colorizer:
 
         gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
         found = self.references.for_title(title) if self.cobra and title else None
+        colored = None
         with self.lock:
             if found:
                 anime_id, images = found
-                colored = self.cobra.colorize(Image.fromarray(gray), anime_id, images)
-                method = "anime"
-            else:
+                try:
+                    colored = self.cobra.colorize(Image.fromarray(gray), anime_id, images)
+                    method = "anime"
+                except Exception:
+                    # Most likely the GPU ran out of memory on an unusually large page
+                    log.exception("Cobra failed on a page of %r; using the basic colorizer", title)
+                    torch.cuda.empty_cache()
+            if colored is None:
                 self.generic.set_image(cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB), MODEL_WIDTH, True, 25)
                 colored = (np.clip(self.generic.colorize(), 0, 1) * 255).astype(np.uint8)
                 method = "generic"

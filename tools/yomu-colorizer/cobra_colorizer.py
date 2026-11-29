@@ -47,17 +47,19 @@ RESOLUTIONS += [[896, 768], [928, 704], [960, 672], [1024, 640], [1056, 608], [1
 normalize = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5] * 3, [0.5] * 3)])
 
 
-def download_weights() -> tuple[str, str]:
+def download_weights(local_only: bool = False) -> tuple[str, str]:
     """Only what the "line + shadow" mode uses, and PixArt without its 20 GB text encoder, which Cobra replaces
     with saved prompt embeddings."""
     cobra = snapshot_download(
         "JunhaoZhuang/Cobra",
         allow_patterns=["LE/*", "image_encoder/*", "shadow_GSRP/*", "shadow_ckpt/*"],
+        local_files_only=local_only,
     )
     pixart = snapshot_download(
         PIXART,
         allow_patterns=["model_index.json", "scheduler/*", "transformer/*.json", "transformer/*.safetensors",
                         "vae/*.json", "vae/*.safetensors"],
+        local_files_only=local_only,
     )
     return cobra, pixart
 
@@ -70,7 +72,8 @@ def closest_resolution(image: Image.Image) -> tuple[int, int]:
 
 class CobraColorizer:
     def __init__(self):
-        cobra, pixart = download_weights()
+        # setup.ps1 downloads the weights; checking for updates online would fail when the PC starts offline
+        cobra, pixart = download_weights(local_only=True)
 
         self.line_model = res_skip()
         self.line_model.load_state_dict(torch.load(os.path.join(cobra, "LE", "erika.pth")))
@@ -136,9 +139,7 @@ class CobraColorizer:
 
         reference_patches, reference_embeddings = self.references(references_key, references, width, height)
         with torch.no_grad():
-            query_patches = process_image_Q_varres(gray, width, height)
-            pixels = self.image_processor(images=query_patches, return_tensors="pt").pixel_values
-            query_embeddings = self.image_encoder(pixels.to("cuda", dtype=self.image_encoder.dtype)).image_embeds
+            query_embeddings = self.embed(process_image_Q_varres(gray, width, height))
             similarity = F.cosine_similarity(
                 query_embeddings.unsqueeze(1),
                 reference_embeddings.unsqueeze(0),
@@ -185,11 +186,17 @@ class CobraColorizer:
             for path in paths:
                 image = process_image(Image.open(path).convert("RGB"), width, height)
                 patches += process_image_ref_varres(image, width, height)
-            with torch.no_grad():
-                pixels = self.image_processor(images=patches, return_tensors="pt").pixel_values
-                embeddings = self.image_encoder(pixels.to("cuda", dtype=self.image_encoder.dtype)).image_embeds
-            self.reference_cache[cache_key] = (patches, embeddings)
+            self.reference_cache[cache_key] = (patches, self.embed(patches))
         return self.reference_cache[cache_key]
+
+    def embed(self, images: list[Image.Image]) -> torch.Tensor:
+        # In batches, as a series' art makes over a hundred patches, too many for the GPU at once
+        embeddings = []
+        with torch.no_grad():
+            for start in range(0, len(images), 32):
+                pixels = self.image_processor(images=images[start:start + 32], return_tensors="pt").pixel_values
+                embeddings.append(self.image_encoder(pixels.to("cuda", dtype=self.image_encoder.dtype)).image_embeds)
+        return torch.cat(embeddings)
 
     def extract_sketch(self, gray: Image.Image) -> Image.Image:
         """Line art from the page, with its solid blacks and mid-gray screentones kept as Cobra's shadow mode
