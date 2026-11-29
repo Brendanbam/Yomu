@@ -239,7 +239,11 @@ class ReaderActivity : BaseActivity() {
                 if (isLoadingViewer) {
                     val colorizingPages = state.colorizingPages
                     if (colorizingPages != null) {
-                        ColorizingChapterIndicator(colorizingPages, Modifier.fillMaxSize())
+                        ColorizingChapterIndicator(
+                            progress = colorizingPages,
+                            onReadNow = viewModel::readWithoutWaitingForColors,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         LoadingScreen()
                     }
@@ -285,7 +289,10 @@ class ReaderActivity : BaseActivity() {
                     text = {
                         val colorizingPages = state.colorizingPages
                         if (colorizingPages != null) {
-                            ColorizingChapterIndicator(progress = colorizingPages)
+                            ColorizingChapterIndicator(
+                                progress = colorizingPages,
+                                onReadNow = viewModel::readWithoutWaitingForColors,
+                            )
                         } else {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),

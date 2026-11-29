@@ -391,12 +391,16 @@ class ReaderViewModel(
     ): ViewerChapters {
         loader.loadChapter(chapter)
         if (colorizeFirst) {
+            skipColorizing = false
             try {
                 colorizeChapter(chapter) { done, total ->
                     mutableState.update { it.copy(colorizingPages = done to total) }
                 }
             } finally {
                 mutableState.update { it.copy(colorizingPages = null) }
+            }
+            if (skipColorizing) {
+                viewModelScope.launch(Dispatchers.IO) { colorizeChapter(chapter) }
             }
         }
 
@@ -497,17 +501,29 @@ class ReaderViewModel(
         }
     }
 
+    @Volatile
+    private var skipColorizing = false
+
+    /**
+     * Opens the chapter being colored now, leaving the rest of its pages to be colored while it's read.
+     */
+    fun readWithoutWaitingForColors() {
+        skipColorizing = true
+    }
+
     /**
      * Colors every page of [chapter] when colorizing is on, as coloring after anime art takes too long to do as
-     * pages are turned. [onProgress] gets the pages done and the total. Pages that fail to load are left as they are.
+     * pages are turned. When the reader waits on it, [onProgress] gets the pages done and the total, and
+     * [readWithoutWaitingForColors] stops it. Pages that fail to load are left as they are.
      */
-    private suspend fun colorizeChapter(chapter: ReaderChapter, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
+    private suspend fun colorizeChapter(chapter: ReaderChapter, onProgress: ((Int, Int) -> Unit)? = null) {
         if (!pageColorizer.isEnabled) return
         val pages = chapter.pages ?: return
         val pageLoader = chapter.pageLoader ?: return
         withContext(Dispatchers.IO) {
-            pages.forEachIndexed { index, page ->
-                onProgress(index, pages.size)
+            for ((index, page) in pages.withIndex()) {
+                if (onProgress != null && skipColorizing) return@withContext
+                onProgress?.invoke(index, pages.size)
                 if (page.status != Page.State.Ready) {
                     launch { pageLoader.loadPage(page) }
                     // A page whose load gets cancelled goes back to the queue, so it isn't waited on forever
@@ -524,7 +540,7 @@ class ReaderViewModel(
                     }
                 }
             }
-            onProgress(pages.size, pages.size)
+            onProgress?.invoke(pages.size, pages.size)
         }
     }
 
