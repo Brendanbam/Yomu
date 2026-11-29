@@ -5,6 +5,7 @@ manga. setup.ps1 clones Cobra next to this file, whose fork of diffusers holds t
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,7 @@ STEPS = 10
 # where the demo's 80 spill into system memory and take minutes a page
 TOP_K = 4
 SEED = 0
+STEP_PAUSE = 0.04
 DTYPE = torch.float16
 
 RESOLUTIONS = [[800, 800], [768, 896], [704, 928], [672, 960], [640, 1024], [608, 1056], [576, 1088], [576, 1184]]
@@ -64,6 +66,19 @@ def download_weights(local_only: bool = False) -> tuple[str, str]:
         local_files_only=local_only,
     )
     return cobra, pixart
+
+
+def pause_for_desktop(module, inputs, output):
+    torch.cuda.synchronize()
+    time.sleep(STEP_PAUSE)
+
+
+def portrait_slices(image: Image.Image, ratio: float) -> list[Image.Image]:
+    """[image] cut side by side into pieces about as wide as a page of [ratio], so a widescreen episode screenshot
+    gives several references instead of being cropped to its middle third."""
+    count = min(4, max(1, round(image.width / image.height / ratio)))
+    width = image.width // count
+    return [image.crop((i * width, 0, (i + 1) * width, image.height)) for i in range(count)]
 
 
 def closest_resolution(image: Image.Image) -> tuple[int, int]:
@@ -129,6 +144,8 @@ class CobraColorizer:
             controlnet=controlnet,
             torch_dtype=DTYPE,
         ).to("cuda")
+        # A breather after every step lets Windows draw the desktop, which otherwise stutters while a page colors
+        self.pipeline.transformer.register_forward_hook(pause_for_desktop)
 
         # Reference patches and their CLIP embeddings, per series and page shape
         self.reference_cache: dict[tuple, tuple[list[Image.Image], torch.Tensor]] = {}
@@ -186,8 +203,8 @@ class CobraColorizer:
                 self.reference_cache.clear()
             patches = []
             for path in paths:
-                image = process_image(Image.open(path).convert("RGB"), width, height)
-                patches += process_image_ref_varres(image, width, height)
+                for piece in portrait_slices(Image.open(path).convert("RGB"), width / height):
+                    patches += process_image_ref_varres(process_image(piece, width, height), width, height)
             self.reference_cache[cache_key] = (patches, self.embed(patches))
         return self.reference_cache[cache_key]
 

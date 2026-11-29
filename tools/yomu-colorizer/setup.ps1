@@ -9,10 +9,9 @@ $ProgressPreference = 'SilentlyContinue'
 $Port = 8746
 $InstallDir = Join-Path $env:LOCALAPPDATA 'YomuColorizer'
 $RawBase = 'https://raw.githubusercontent.com/Brendanbam/Yomu/main/tools/yomu-colorizer'
-$ModelRepo = 'https://github.com/qweasdd/manga-colorization-v2'
 $CobraRepo = 'https://github.com/zhuang2002/Cobra'
-$GeneratorDriveId = '1qmxUEKADkEM4iYLp1fpPLLKnfZ6tcF-t'
-$DenoiserDriveId = '161oyQcYpdkVdw8gKz_MA8RD-Wtg9XDp3'
+# A Made in Abyss page from manga-colorization-v2's examples, to test with
+$SamplePage = 'https://raw.githubusercontent.com/qweasdd/manga-colorization-v2/master/figures/bw1.jpg'
 
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 
@@ -57,9 +56,8 @@ Step 'Downloading the colorizer'
 foreach ($file in 'server.py', 'anime_references.py', 'cobra_colorizer.py') {
     Invoke-WebRequest "$RawBase/$file" -OutFile (Join-Path $InstallDir $file)
 }
-if (-not (Test-Path 'manga-colorization-v2')) {
-    Run git @('clone', '--depth', '1', $ModelRepo, 'manga-colorization-v2')
-}
+# Earlier versions also colored series without an anime with this model
+if (Test-Path 'manga-colorization-v2') { Remove-Item -Recurse -Force 'manga-colorization-v2' }
 if (-not (Test-Path 'Cobra')) {
     Run git @('clone', '--depth', '1', $CobraRepo, 'Cobra')
 }
@@ -71,38 +69,11 @@ Run $venvPython @('-m', 'pip', 'install', '--upgrade', 'pip', '--quiet')
 # CUDA 12.8 builds are the first to support RTX 50-series cards
 $torchIndex = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'https://download.pytorch.org/whl/cu128' } else { 'https://download.pytorch.org/whl/cpu' }
 Run $venvPython @('-m', 'pip', 'install', 'torch', 'torchvision', '--index-url', $torchIndex, '--quiet')
-Run $venvPython @('-m', 'pip', 'install', 'opencv-python', 'numpy', 'gdown', 'pillow', 'matplotlib', '--quiet')
+Run $venvPython @('-m', 'pip', 'install', 'opencv-python', 'numpy', 'pillow', 'matplotlib', '--quiet')
 # Cobra's own fork of diffusers, and the versions it was built against
 Run $venvPython @('-m', 'pip', 'install', '-e', (Join-Path $InstallDir 'Cobra\diffusers'), '--quiet')
 Run $venvPython @('-m', 'pip', 'install', 'transformers==4.48.3', 'huggingface-hub==0.30.2', 'accelerate==1.5.2', 'peft==0.15.0',
     'safetensors==0.5.3', 'sentencepiece==0.2.0', 'einops==0.8.1', '--quiet')
-
-Step 'Downloading the model weights'
-$generator = 'manga-colorization-v2\networks\generator.zip'
-if (-not (Test-Path $generator)) {
-    Run $venvPython @('-m', 'gdown', $GeneratorDriveId, '-O', $generator)
-}
-$denoiser = 'manga-colorization-v2\denoising\models\net_rgb.pth'
-if (-not (Test-Path $denoiser)) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $denoiser) | Out-Null
-    $download = Join-Path $InstallDir 'denoiser.download'
-    Run $venvPython @('-m', 'gdown', $DenoiserDriveId, '-O', $download)
-    # The download is either the weights themselves or a zip holding them
-    $unpack = @"
-import shutil, sys, zipfile
-src, dst = sys.argv[1], sys.argv[2]
-if zipfile.is_zipfile(src):
-    with zipfile.ZipFile(src) as z:
-        names = [n for n in z.namelist() if n.endswith('net_rgb.pth')]
-        if names:
-            with z.open(names[0]) as f, open(dst, 'wb') as out:
-                shutil.copyfileobj(f, out)
-            sys.exit(0)
-shutil.copyfile(src, dst)
-"@
-    Run $venvPython @('-c', $unpack, $download, $denoiser)
-    Remove-Item $download
-}
 
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     Step 'Downloading the anime-reference model (about 8 GB the first time)'
@@ -135,7 +106,6 @@ $shortcut.Save()
 
 Start-Process $pythonw -ArgumentList "`"$(Join-Path $InstallDir 'server.py')`"", '--port', $Port -WorkingDirectory $InstallDir
 
-# Loading both models takes a minute or two
 $health = $null
 foreach ($i in 1..150) {
     Start-Sleep -Seconds 2
@@ -144,23 +114,26 @@ foreach ($i in 1..150) {
 if (-not $health) { throw "The colorizer didn't start. See $(Join-Path $InstallDir 'colorizer.log')" }
 
 Step 'Testing it on a sample page'
-# The sample is a page of Made in Abyss, which has an anime, so this also tries the AniList lookup and Cobra
-# From Python: Windows PowerShell's Invoke-WebRequest gave up on this upload without a word
+# Made in Abyss has an anime, so this tries the AniList lookup, loading Cobra and coloring. From Python, as Windows
+# PowerShell's Invoke-WebRequest gave up on this upload without a word.
 $test = @"
 import sys, time, urllib.request
-data = open(sys.argv[1], 'rb').read()
-request = urllib.request.Request('http://127.0.0.1:' + sys.argv[2] + '/colorize?title=Made%20in%20Abyss', data=data)
+direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+page = urllib.request.urlopen(sys.argv[1], timeout=60).read()
+request = urllib.request.Request('http://127.0.0.1:' + sys.argv[2] + '/colorize?title=Made%20in%20Abyss', data=page)
 start = time.time()
-with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=900) as response:
-    method = response.headers['X-Colorized']
+with direct.open(request, timeout=900) as response:
+    outcome = response.headers['X-Colorized']
     response.read()
-how = 'after the anime\x27s art' if method == 'anime' else 'with the basic colorizer'
-print('Colored a page %s in %.1f s' % (how, time.time() - start))
+if outcome == 'anime':
+    print('Colored a page after the anime\x27s art in %.1f s' % (time.time() - start))
+else:
+    print('The test page was NOT colored (%s). See colorizer.log' % outcome)
 "@
-$sample = Join-Path $InstallDir 'manga-colorization-v2\figures\bw1.jpg'
-Run $venvPython @('-c', $test, $sample, $Port)
+Run $venvPython @('-c', $test, $SamplePage, $Port)
+$health = Invoke-RestMethod "http://127.0.0.1:$Port/health"
 if (-not $health.anime) {
-    Write-Host "Anime-reference coloring couldn't start, so every series uses the basic colorizer. See $(Join-Path $InstallDir 'colorizer.log')" -ForegroundColor Yellow
+    Write-Host "Anime coloring isn't available, so pages will stay black and white. See $(Join-Path $InstallDir 'colorizer.log')" -ForegroundColor Yellow
 }
 
 $public = Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }
