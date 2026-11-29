@@ -13,6 +13,7 @@ import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import cv2
@@ -125,7 +126,8 @@ def main():
     parser.add_argument("--port", type=int, default=8746)
     args = parser.parse_args()
 
-    handlers = [logging.FileHandler(LOG_FILE, encoding="utf-8")]
+    # Pages are never written to disk; the log is the only thing that grows, so it's capped at 2 MB (two 1 MB files)
+    handlers = [RotatingFileHandler(LOG_FILE, maxBytes=1024 * 1024, backupCount=1, encoding="utf-8")]
     # pythonw, used to run it hidden at login, has no console
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler())

@@ -124,10 +124,10 @@ $result = Join-Path $InstallDir 'sample-colorized.jpg'
 $timer = [Diagnostics.Stopwatch]::StartNew()
 Invoke-WebRequest "http://127.0.0.1:$Port/colorize" -Method Post -InFile $sample -ContentType 'application/octet-stream' -OutFile $result
 Write-Host ("Colored a page in {0:N1} s on {1}" -f $timer.Elapsed.TotalSeconds, $health.device)
+Remove-Item $result
 
 $addresses = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.PrefixOrigin -in 'Dhcp', 'Manual' -and $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } |
     Select-Object -ExpandProperty IPAddress
 Write-Host "`nDone. In Yomu, go to Settings > Reader > Colorize and set the server address to:" -ForegroundColor Green
 foreach ($address in $addresses) { Write-Host "    http://${address}:$Port" -ForegroundColor Green }
-Write-Host "Sample result: $result"
