@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.reader.ColorizingChapterIndicator
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
@@ -236,7 +237,16 @@ class ReaderActivity : BaseActivity() {
                 ReaderViewer()
 
                 if (isLoadingViewer) {
-                    LoadingScreen()
+                    val colorizingPages = state.colorizingPages
+                    if (colorizingPages != null) {
+                        ColorizingChapterIndicator(
+                            progress = colorizingPages,
+                            onReadNow = viewModel::readWithoutWaitingForColors,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        LoadingScreen()
+                    }
                     return@Box
                 }
 
@@ -277,12 +287,20 @@ class ReaderActivity : BaseActivity() {
                     onDismissRequest = {},
                     confirmButton = {},
                     text = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator()
-                            Text(stringResource(MR.strings.loading))
+                        val colorizingPages = state.colorizingPages
+                        if (colorizingPages != null) {
+                            ColorizingChapterIndicator(
+                                progress = colorizingPages,
+                                onReadNow = viewModel::readWithoutWaitingForColors,
+                            )
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator()
+                                Text(stringResource(MR.strings.loading))
+                            }
                         }
                     },
                 )

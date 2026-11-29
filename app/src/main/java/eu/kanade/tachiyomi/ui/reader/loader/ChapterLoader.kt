@@ -55,7 +55,7 @@ class ChapterLoader(
                 val pages = loader.getPages()
                     .onEach {
                         it.chapter = chapter
-                        it.streamTransform = colorizer::colorize
+                        it.streamTransform = { original -> colorizer.colorize(manga.title, original) }
                     }
 
                 if (pages.isEmpty()) {
