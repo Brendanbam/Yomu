@@ -10,6 +10,7 @@ $Port = 8746
 $InstallDir = Join-Path $env:LOCALAPPDATA 'YomuColorizer'
 $RawBase = 'https://raw.githubusercontent.com/Brendanbam/Yomu/main/tools/yomu-colorizer'
 $ModelRepo = 'https://github.com/qweasdd/manga-colorization-v2'
+$CobraRepo = 'https://github.com/zhuang2002/Cobra'
 $GeneratorDriveId = '1qmxUEKADkEM4iYLp1fpPLLKnfZ6tcF-t'
 $DenoiserDriveId = '161oyQcYpdkVdw8gKz_MA8RD-Wtg9XDp3'
 
@@ -48,9 +49,14 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 Write-Host "Python: $python"
 
 Step 'Downloading the colorizer'
-Invoke-WebRequest "$RawBase/server.py" -OutFile (Join-Path $InstallDir 'server.py')
+foreach ($file in 'server.py', 'anime_references.py', 'cobra_colorizer.py') {
+    Invoke-WebRequest "$RawBase/$file" -OutFile (Join-Path $InstallDir $file)
+}
 if (-not (Test-Path 'manga-colorization-v2')) {
     Run git @('clone', '--depth', '1', $ModelRepo, 'manga-colorization-v2')
+}
+if (-not (Test-Path 'Cobra')) {
+    Run git @('clone', '--depth', '1', $CobraRepo, 'Cobra')
 }
 
 Step 'Setting up Python packages (the first time downloads about 3 GB)'
@@ -60,7 +66,11 @@ Run $venvPython @('-m', 'pip', 'install', '--upgrade', 'pip', '--quiet')
 # CUDA 12.8 builds are the first to support RTX 50-series cards
 $torchIndex = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'https://download.pytorch.org/whl/cu128' } else { 'https://download.pytorch.org/whl/cpu' }
 Run $venvPython @('-m', 'pip', 'install', 'torch', 'torchvision', '--index-url', $torchIndex, '--quiet')
-Run $venvPython @('-m', 'pip', 'install', 'opencv-python', 'numpy', 'gdown', '--quiet')
+Run $venvPython @('-m', 'pip', 'install', 'opencv-python', 'numpy', 'gdown', 'pillow', 'matplotlib', '--quiet')
+# Cobra's own fork of diffusers, and the versions it was built against
+Run $venvPython @('-m', 'pip', 'install', '-e', (Join-Path $InstallDir 'Cobra\diffusers'), '--quiet')
+Run $venvPython @('-m', 'pip', 'install', 'transformers==4.48.3', 'huggingface-hub==0.30.2', 'accelerate==1.5.2', 'peft==0.15.0',
+    'safetensors==0.5.3', 'sentencepiece==0.2.0', 'einops==0.8.1', '--quiet')
 
 Step 'Downloading the model weights'
 $generator = 'manga-colorization-v2\networks\generator.zip'
@@ -89,6 +99,17 @@ shutil.copyfile(src, dst)
     Remove-Item $download
 }
 
+if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+    Step 'Downloading the anime-reference model (about 8 GB the first time)'
+    $env:HF_HOME = Join-Path $InstallDir 'hf'
+    Push-Location (Join-Path $InstallDir 'Cobra')
+    try {
+        Run $venvPython @('-c', 'import sys; sys.path.insert(0, r"' + $InstallDir + '"); import cobra_colorizer; cobra_colorizer.download_weights()')
+    } finally {
+        Pop-Location
+    }
+}
+
 Step 'Allowing your phone to reach it on your home network'
 $rule = Get-NetFirewallRule -DisplayName 'Yomu colorizer' -ErrorAction SilentlyContinue
 if (-not $rule) {
@@ -111,8 +132,9 @@ Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Process $pythonw -ArgumentList "`"$(Join-Path $InstallDir 'server.py')`"", '--port', $Port -WorkingDirectory $InstallDir
 
+# Loading both models takes a minute or two
 $health = $null
-foreach ($i in 1..60) {
+foreach ($i in 1..150) {
     Start-Sleep -Seconds 2
     try { $health = Invoke-RestMethod "http://127.0.0.1:$Port/health"; break } catch { }
 }
@@ -124,6 +146,9 @@ $result = Join-Path $InstallDir 'sample-colorized.jpg'
 $timer = [Diagnostics.Stopwatch]::StartNew()
 Invoke-WebRequest "http://127.0.0.1:$Port/colorize" -Method Post -InFile $sample -ContentType 'application/octet-stream' -OutFile $result
 Write-Host ("Colored a page in {0:N1} s on {1}" -f $timer.Elapsed.TotalSeconds, $health.device)
+if (-not $health.anime) {
+    Write-Host "Anime-reference coloring couldn't start, so every series uses the basic colorizer. See $(Join-Path $InstallDir 'colorizer.log')" -ForegroundColor Yellow
+}
 Remove-Item $result
 
 $addresses = Get-NetIPAddress -AddressFamily IPv4 |
