@@ -33,7 +33,6 @@ class ChapterLoader(
     private val canLoadAhead: () -> Boolean,
     private val manga: Manga,
     private val source: Source,
-    private val colorizer: PageColorizer,
 ) {
 
     /**
@@ -53,10 +52,7 @@ class ChapterLoader(
                 chapter.pageLoader = loader
 
                 val pages = loader.getPages()
-                    .onEach {
-                        it.chapter = chapter
-                        it.streamTransform = { original -> colorizer.colorize(manga.title, original) }
-                    }
+                    .onEach { it.chapter = chapter }
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
