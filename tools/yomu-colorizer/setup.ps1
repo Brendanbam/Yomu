@@ -48,6 +48,11 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 Write-Host "Python: $python"
 
+# A running colorizer holds its files open, which would make updating them fail
+Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe' OR Name = 'python.exe'" |
+    Where-Object { $_.CommandLine -like "*YomuColorizer*server.py*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
 Step 'Downloading the colorizer'
 foreach ($file in 'server.py', 'anime_references.py', 'cobra_colorizer.py') {
     Invoke-WebRequest "$RawBase/$file" -OutFile (Join-Path $InstallDir $file)
@@ -104,7 +109,8 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     $env:HF_HOME = Join-Path $InstallDir 'hf'
     Push-Location (Join-Path $InstallDir 'Cobra')
     try {
-        Run $venvPython @('-c', 'import sys; sys.path.insert(0, r"' + $InstallDir + '"); import cobra_colorizer; cobra_colorizer.download_weights()')
+        # The folder goes as an argument: Windows PowerShell mangles quotes inside arguments to programs
+        Run $venvPython @('-c', 'import sys; sys.path.insert(0, sys.argv[1]); import cobra_colorizer; cobra_colorizer.download_weights()', $InstallDir)
     } finally {
         Pop-Location
     }
@@ -127,9 +133,6 @@ $shortcut.Arguments = "`"$(Join-Path $InstallDir 'server.py')`" --port $Port"
 $shortcut.WorkingDirectory = $InstallDir
 $shortcut.Save()
 
-Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
-    Where-Object { $_.CommandLine -like "*YomuColorizer*server.py*" } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Process $pythonw -ArgumentList "`"$(Join-Path $InstallDir 'server.py')`"", '--port', $Port -WorkingDirectory $InstallDir
 
 # Loading both models takes a minute or two
@@ -141,15 +144,22 @@ foreach ($i in 1..150) {
 if (-not $health) { throw "The colorizer didn't start. See $(Join-Path $InstallDir 'colorizer.log')" }
 
 Step 'Testing it on a sample page'
+# The sample is a page of Made in Abyss, which has an anime, so this also tries the AniList lookup and Cobra
 $sample = Join-Path $InstallDir 'manga-colorization-v2\figures\bw1.jpg'
-$result = Join-Path $InstallDir 'sample-colorized.jpg'
 $timer = [Diagnostics.Stopwatch]::StartNew()
-Invoke-WebRequest "http://127.0.0.1:$Port/colorize" -Method Post -InFile $sample -ContentType 'application/octet-stream' -OutFile $result
-Write-Host ("Colored a page in {0:N1} s on {1}" -f $timer.Elapsed.TotalSeconds, $health.device)
+$response = Invoke-WebRequest "http://127.0.0.1:$Port/colorize?title=Made%20in%20Abyss" -Method Post -InFile $sample `
+    -ContentType 'application/octet-stream' -UseBasicParsing
+$method = if ($response.Headers['X-Colorized'] -eq 'anime') { "after the anime's art" } else { 'with the basic colorizer' }
+Write-Host ("Colored a page {0} in {1:N1} s on {2}" -f $method, $timer.Elapsed.TotalSeconds, $health.device)
 if (-not $health.anime) {
     Write-Host "Anime-reference coloring couldn't start, so every series uses the basic colorizer. See $(Join-Path $InstallDir 'colorizer.log')" -ForegroundColor Yellow
 }
-Remove-Item $result
+
+$public = Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }
+if ($public) {
+    Write-Host "`nWindows treats '$($public[0].Name)' as a public network, so your phone can't reach the colorizer on it." -ForegroundColor Yellow
+    Write-Host "If it's your home network, set it to Private: Settings > Network & internet > Wi-Fi or Ethernet > $($public[0].Name)." -ForegroundColor Yellow
+}
 
 $addresses = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.PrefixOrigin -in 'Dhcp', 'Manual' -and $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } |
