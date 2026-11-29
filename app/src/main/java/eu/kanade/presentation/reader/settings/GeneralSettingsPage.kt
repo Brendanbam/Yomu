@@ -2,11 +2,14 @@ package eu.kanade.presentation.reader.settings
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -56,6 +59,21 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
                 label = { Text(stringResource(labelRes)) },
             )
         }
+    }
+
+    CheckboxItem(
+        label = stringResource(MR.strings.yomu_colorize_pages),
+        pref = viewModel.preferences.colorizePages,
+    )
+    val colorizePages by viewModel.preferences.colorizePages.collectAsState()
+    val colorizeServer by viewModel.preferences.colorizeServer.collectAsState()
+    if (colorizePages && colorizeServer.isBlank()) {
+        Text(
+            text = stringResource(MR.strings.yomu_colorize_server_needed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
     }
 
     CheckboxItem(

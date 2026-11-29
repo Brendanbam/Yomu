@@ -146,7 +146,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         }
 
         settingsViewModel.general.collectChanges(scope) { old, new ->
-            if (old != null && old.theme != new.theme) {
+            if (old != null && (old.theme != new.theme || old.colorizePages != new.colorizePages)) {
                 ActivityCompat.recreate(activity)
             }
         }

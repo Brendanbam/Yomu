@@ -1246,4 +1246,10 @@
     <string name="yomu_collection_growth">Collection growth</string>
     <string name="yomu_added_this_week">Added in the last 7 days</string>
     <string name="yomu_widget_empty">Open Yomu to start reading</string>
+    <string name="yomu_colorize_pages">Colorize pages</string>
+    <string name="yomu_colorize_pages_summary">Colors black-and-white pages with the colorizer on your PC</string>
+    <string name="yomu_colorize_server">Colorizer address</string>
+    <string name="yomu_colorize_server_summary">Shown at the end of the colorizer\'s setup on your PC, like http://192.168.1.20:8746</string>
+    <string name="yomu_colorize_server_needed">Set the colorizer address in Settings → Reader first</string>
+    <string name="yomu_colorize_unreachable">Can\'t reach the colorizer on your PC, showing pages uncolored</string>
 </resources>
