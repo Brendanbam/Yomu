@@ -18,6 +18,8 @@ MAX_CACHE_BYTES = 150 * 1024 * 1024
 ADAPTATION_QUERY = """
 query ($search: String) {
   Media(search: $search, type: MANGA) {
+    title { romaji english native }
+    synonyms
     relations {
       edges {
         relationType
@@ -45,6 +47,15 @@ log = logging.getLogger("yomu-colorizer")
 def clean_title(title: str) -> str:
     """Drops tags like "(Color)" or "[Official]" that sources add to titles."""
     return re.sub(r"\s+", " ", re.sub(r"[(\[{].*?[)\]}]", " ", title)).strip()
+
+
+def same_title(a: str, b: str) -> bool:
+    """Whether two titles name the same work, ignoring case, punctuation and a short subtitle."""
+    a, b = ("".join(c for c in t.casefold() if c.isalnum()) for t in (a, b))
+    if not a or not b:
+        return False
+    shorter, longer = sorted((a, b), key=len)
+    return shorter in longer and len(shorter) >= 0.7 * len(longer)
 
 
 class AnimeReferences:
@@ -90,7 +101,9 @@ class AnimeReferences:
     def find_adaptation(self, title: str) -> int | None:
         data = self.query(ADAPTATION_QUERY, {"search": title})
         media = data.get("Media")
-        if not media:
+        # AniList's search answers with its closest match, which may be another series
+        names = list(((media or {}).get("title") or {}).values()) + ((media or {}).get("synonyms") or [])
+        if not media or not any(name and same_title(title, name) for name in names):
             log.info("No manga on AniList called %r", title)
             return None
         adaptations = [
