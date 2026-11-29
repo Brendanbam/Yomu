@@ -145,12 +145,20 @@ if (-not $health) { throw "The colorizer didn't start. See $(Join-Path $InstallD
 
 Step 'Testing it on a sample page'
 # The sample is a page of Made in Abyss, which has an anime, so this also tries the AniList lookup and Cobra
+# From Python: Windows PowerShell's Invoke-WebRequest gave up on this upload without a word
+$test = @"
+import sys, time, urllib.request
+data = open(sys.argv[1], 'rb').read()
+request = urllib.request.Request('http://127.0.0.1:' + sys.argv[2] + '/colorize?title=Made%20in%20Abyss', data=data)
+start = time.time()
+with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=900) as response:
+    method = response.headers['X-Colorized']
+    response.read()
+how = 'after the anime\x27s art' if method == 'anime' else 'with the basic colorizer'
+print('Colored a page %s in %.1f s' % (how, time.time() - start))
+"@
 $sample = Join-Path $InstallDir 'manga-colorization-v2\figures\bw1.jpg'
-$timer = [Diagnostics.Stopwatch]::StartNew()
-$response = Invoke-WebRequest "http://127.0.0.1:$Port/colorize?title=Made%20in%20Abyss" -Method Post -InFile $sample `
-    -ContentType 'application/octet-stream' -UseBasicParsing
-$method = if ($response.Headers['X-Colorized'] -eq 'anime') { "after the anime's art" } else { 'with the basic colorizer' }
-Write-Host ("Colored a page {0} in {1:N1} s on {2}" -f $method, $timer.Elapsed.TotalSeconds, $health.device)
+Run $venvPython @('-c', $test, $sample, $Port)
 if (-not $health.anime) {
     Write-Host "Anime-reference coloring couldn't start, so every series uses the basic colorizer. See $(Join-Path $InstallDir 'colorizer.log')" -ForegroundColor Yellow
 }
