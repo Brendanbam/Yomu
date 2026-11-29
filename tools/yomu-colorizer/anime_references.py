@@ -11,7 +11,12 @@ from pathlib import Path
 
 ANILIST = "https://graphql.anilist.co"
 USER_AGENT = "YomuColorizer/1.0"
-MAX_CHARACTERS = 24
+# Episode screenshots and key art carry the anime's palette in whole scenes, which is what Cobra transfers well;
+# character portraits are small and mostly face, so only the main cast is kept for who's who
+MAX_EPISODES = 16
+MAX_CHARACTERS = 8
+# Bumped when the kind of art kept changes, so series already cached are fetched again
+ART_VERSION = 3
 # The art of a handful of series is a few MB; past this the least recently used series are dropped
 MAX_CACHE_BYTES = 150 * 1024 * 1024
 
@@ -34,6 +39,9 @@ ART_QUERY = """
 query ($id: Int, $perPage: Int) {
   Media(id: $id, type: ANIME) {
     coverImage { extraLarge }
+    bannerImage
+    trailer { id site }
+    streamingEpisodes { thumbnail }
     characters(sort: [ROLE, RELEVANCE, ID], perPage: $perPage) {
       nodes { image { large } }
     }
@@ -68,6 +76,9 @@ class AnimeReferences:
             self.titles = json.loads(self.index_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.titles = {}
+        for stale in cache_dir.iterdir():
+            if stale.is_dir() and not stale.name.endswith(f"-v{ART_VERSION}"):
+                shutil.rmtree(stale, ignore_errors=True)
 
     def for_title(self, title: str) -> tuple[int, list[Path]] | None:
         """The anime's id and art for the manga called [title], or None when it has no anime."""
@@ -85,7 +96,7 @@ class AnimeReferences:
             anime_id = self.titles[key]
             if anime_id is None:
                 return None
-            folder = self.cache_dir / str(anime_id)
+            folder = self.cache_dir / f"{anime_id}-v{ART_VERSION}"
             if not folder.exists():
                 try:
                     self.download_art(anime_id, folder)
@@ -119,18 +130,31 @@ class AnimeReferences:
 
     def download_art(self, anime_id: int, folder: Path):
         data = self.query(ART_QUERY, {"id": anime_id, "perPage": MAX_CHARACTERS})["Media"]
-        urls = [data["coverImage"]["extraLarge"]]
-        urls += [node["image"]["large"] for node in data["characters"]["nodes"]]
-        # AniList's placeholder for characters without art
-        urls = [url for url in urls if url and "default.jpg" not in url]
+        episodes = [e["thumbnail"] for e in data.get("streamingEpisodes") or [] if e.get("thumbnail")]
+        if len(episodes) > MAX_EPISODES:
+            step = len(episodes) / MAX_EPISODES
+            episodes = [episodes[int(i * step)] for i in range(MAX_EPISODES)]
+        urls = [data["coverImage"]["extraLarge"], data.get("bannerImage")] + episodes
+        trailer = data.get("trailer") or {}
+        if trailer.get("site") == "youtube":
+            urls.append(f"https://i.ytimg.com/vi/{trailer['id']}/maxresdefault.jpg")
+        # Skipping AniList's placeholder for characters without art
+        characters = [node["image"]["large"] for node in data["characters"]["nodes"]]
+        urls += [url for url in characters if url and "/default.jpg" not in url]
+        urls = [url for url in urls if url]
 
         temp = folder.with_suffix(".partial")
         shutil.rmtree(temp, ignore_errors=True)
         temp.mkdir()
         for i, url in enumerate(urls):
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=30) as response:
-                (temp / f"{i:02d}.jpg").write_bytes(response.read())
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    (temp / f"{i:02d}.jpg").write_bytes(response.read())
+            except OSError as e:
+                log.warning("Skipping art %s: %s", url, e)
+        if not any(temp.iterdir()):
+            raise OSError(f"None of the art for anime {anime_id} downloaded")
         temp.rename(folder)
 
     def trim(self):
