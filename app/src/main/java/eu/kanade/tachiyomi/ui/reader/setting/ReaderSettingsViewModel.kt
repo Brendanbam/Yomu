@@ -80,7 +80,6 @@ class ReaderSettingsViewModel(
         preferences.readWithVolumeKeysInverted,
         preferences.alwaysShowChapterTransition,
         preferences.showNavigationOverlayOnStart,
-        preferences.colorizePages,
     ) {
         GeneralSettings(
             theme = ReaderPreferences.ReaderTheme.fromValue(readerTheme.get()),
@@ -96,7 +95,6 @@ class ReaderSettingsViewModel(
             volumeKeysInverted = readWithVolumeKeysInverted.get(),
             alwaysShowChapterTransition = alwaysShowChapterTransition.get(),
             navigationOverlayOnStart = showNavigationOverlayOnStart.get(),
-            colorizePages = colorizePages.get(),
         )
     }
 

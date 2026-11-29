@@ -825,7 +825,7 @@ open class WebGpuViewer(
 
         // The pages are made with all of these, applied at first only from the WebGPU paged ones every mode reads
         settingsViewModel.general.collectChanges(scope) { old, new ->
-            if (old != null && (old.theme != new.theme || old.colorizePages != new.colorizePages)) {
+            if (old != null && old.theme != new.theme) {
                 onPageSettingsChanged()
             }
         }

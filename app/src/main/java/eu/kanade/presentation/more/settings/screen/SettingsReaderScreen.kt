@@ -67,7 +67,6 @@ data object SettingsReaderScreen : SearchableSettings {
                 subtitle = stringResource(MR.strings.pref_load_ahead_only_over_wifi_summary),
             ),
             getDisplayGroup(readerPreferences = readerPref),
-            getColorizeGroup(readerPreferences = readerPref),
             getEInkGroup(readerPreferences = readerPref),
             getReadingGroup(readerPreferences = readerPref),
             getPagedGroup(readerPreferences = readerPref),
@@ -116,26 +115,6 @@ data object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.showPageNumber,
                     title = stringResource(MR.strings.pref_show_page_number),
-                ),
-            ),
-        )
-    }
-
-    @Composable
-    private fun getColorizeGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
-        val server by readerPreferences.colorizeServer.collectAsState()
-        return Preference.PreferenceGroup(
-            title = stringResource(MR.strings.yomu_colorize_pages),
-            preferenceItems = listOf(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.colorizePages,
-                    title = stringResource(MR.strings.yomu_colorize_pages),
-                    subtitle = stringResource(MR.strings.yomu_colorize_pages_summary),
-                ),
-                Preference.PreferenceItem.EditTextPreference(
-                    preference = readerPreferences.colorizeServer,
-                    title = stringResource(MR.strings.yomu_colorize_server),
-                    subtitle = if (server.isBlank()) stringResource(MR.strings.yomu_colorize_server_summary) else "%s",
                 ),
             ),
         )
