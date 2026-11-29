@@ -237,7 +237,12 @@ class ReaderActivity : BaseActivity() {
                 ReaderViewer()
 
                 if (isLoadingViewer) {
-                    state.colorizingPages?.let { ColorizingChapterIndicator(it, Modifier.fillMaxSize()) } ?: LoadingScreen()
+                    val colorizingPages = state.colorizingPages
+                    if (colorizingPages != null) {
+                        ColorizingChapterIndicator(colorizingPages, Modifier.fillMaxSize())
+                    } else {
+                        LoadingScreen()
+                    }
                     return@Box
                 }
 
