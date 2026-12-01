@@ -6,26 +6,20 @@ import android.content.res.Configuration
 import android.os.Build
 import android.view.View
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.YomuWindowLayout
 import eu.kanade.domain.ui.model.TabletUiMode
 import mihon.presentation.core.util.isTabletUi
 
 private const val TABLET_UI_REQUIRED_SCREEN_WIDTH_DP = 720
 
-// some tablets have screen width like 711dp = 1600px / 2.25
-private const val TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP = 700
-
-// make sure icons on the nav rail fit
-private const val TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP = 600
-
 // TODO: move the logic to `isTabletUi()` when main activity is rewritten in Compose
 fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
     val configuration = resources.configuration
     val expected = when (uiPreferences.tabletUiMode.get()) {
-        TabletUiMode.AUTOMATIC ->
-            configuration.smallestScreenWidthDp >= when (configuration.orientation) {
-                Configuration.ORIENTATION_PORTRAIT -> TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP
-                else -> TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP
-            }
+        TabletUiMode.AUTOMATIC -> YomuWindowLayout.useTabletUi(
+            configuration.screenWidthDp,
+            configuration.screenHeightDp,
+        )
         TabletUiMode.ALWAYS -> true
         TabletUiMode.LANDSCAPE -> configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         TabletUiMode.NEVER -> false

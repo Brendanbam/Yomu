@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.ui.YomuWindowLayout
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
@@ -204,17 +205,28 @@ fun LibraryTab() {
             }
             else -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val useSplitPane = splitPaneEnabled && maxWidth >= 840.dp && !state.selectionMode
+                    val split = YomuWindowLayout.librarySplit(maxWidth.value)
+                    val supportsSplitPane = splitPaneEnabled && split != null
+                    val useSplitPane = supportsSplitPane && !state.selectionMode
                     val showInspector = useSplitPane && inspectedMangaId != null
                     var libraryFraction by rememberSaveable { mutableStateOf(0.56f) }
-                    val dividerWidth = 48.dp
+                    val dividerWidth = YomuWindowLayout.DIVIDER_WIDTH_DP.dp
                     val panelWidth = (maxWidth - dividerWidth).coerceAtLeast(1.dp)
                     val availableWidthPx = with(LocalDensity.current) { panelWidth.toPx() }
-                    val minFraction = (360.dp / panelWidth).coerceIn(0.25f, 0.5f)
-                    val maxFraction = (1f - 320.dp / panelWidth).coerceIn(0.5f, 0.75f)
+                    val minFraction = split?.minimum ?: 0.25f
+                    val maxFraction = split?.maximum ?: 0.75f
                     val fraction = libraryFraction.coerceIn(minFraction, maxFraction)
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val dividerLabel = stringResource(MR.strings.yomu_tablet_resize_panels)
+
+                    LaunchedEffect(supportsSplitPane, state.selectionMode, inspectedMangaId) {
+                        if (!supportsSplitPane && !state.selectionMode) {
+                            inspectedMangaId?.let { mangaId ->
+                                inspectedMangaId = null
+                                navigator.push(MangaRoute(mangaId))
+                            }
+                        }
+                    }
 
                     BackHandler(enabled = showInspector) { inspectedMangaId = null }
                     Row(modifier = Modifier.fillMaxSize()) {

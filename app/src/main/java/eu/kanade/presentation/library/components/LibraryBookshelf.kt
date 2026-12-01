@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -61,6 +60,7 @@ import eu.kanade.presentation.theme.yomu.YomuPillChip
 import eu.kanade.presentation.theme.yomu.YomuSpacing
 import eu.kanade.presentation.theme.yomu.yomuFocusHighlight
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.core.designsystem.utils.adaptiveGridCells
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
@@ -411,7 +411,7 @@ internal fun LibraryMinimalGrid(
     val shape = RoundedCornerShape(10.dp)
 
     FastScrollLazyVerticalGrid(
-        columns = if (columns == 0) GridCells.Adaptive(118.dp) else GridCells.Fixed(columns),
+        columns = adaptiveGridCells(columns, 118.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -30,6 +30,7 @@ import ca.mpreg.webgpuviewer.viewer.ImagePage
 import ca.mpreg.webgpuviewer.viewer.ImageViewer
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
+import eu.kanade.domain.ui.YomuWindowLayout
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -666,7 +667,17 @@ open class WebGpuViewer(
             ReaderPreferences.DualPageView.WIDE -> {
                 val width = viewerState.width
                 val height = viewerState.height
-                width > 0 && height > 0 && width.toFloat() / height > 1f
+                val resources = activity.resources
+                if (width > 0 && height > 0) {
+                    val density = resources.displayMetrics.density
+                    YomuWindowLayout.useWideReader(width / density, height / density)
+                } else {
+                    val configuration = resources.configuration
+                    YomuWindowLayout.useWideReader(
+                        configuration.screenWidthDp.toFloat(),
+                        configuration.screenHeightDp.toFloat(),
+                    )
+                }
             }
         }
     }

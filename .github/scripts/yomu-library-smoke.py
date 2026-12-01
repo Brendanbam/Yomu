@@ -69,9 +69,22 @@ def open_library():
     find("Paper Lanterns", timeout=60)
 
 
+def set_window(size, density):
+    adb("shell", "wm", "size", size)
+    adb("shell", "wm", "density", density)
+
+
+def cover_window():
+    set_window("1080x1920", "420")
+
+
+def unfolded_window():
+    # 768dp wide before navigation and insets: a near-square inner display, not a large tablet.
+    set_window("1920x2040", "400")
+
+
 def restore_fixture():
-    adb("shell", "wm", "size", "1080x1920")
-    adb("shell", "wm", "density", "420")
+    cover_window()
     install_fixture()
     # A CI build can discover a newer published release during the first launch.
     with suppress(AssertionError):
@@ -133,13 +146,35 @@ def main():
     # Fresh Android profiles can show a system tutorial over the full-screen reader.
     with suppress(AssertionError):
         tap("Got it", timeout=6)
+    find("5 / 6", timeout=45)
     capture("05b-local-reader")
+    adb("shell", "input", "keyevent", "PAGE_UP")
+    find("4 / 6")
+    unfolded_window()
+    find("4 / 6", timeout=60)
+    capture("05c-unfolded-reader")
+    cover_window()
+    find("4 / 6", timeout=60)
+    capture("05d-folded-reader")
     adb("shell", "input", "keyevent", "BACK")
     find("Chapter 2")
     adb("shell", "input", "keyevent", "BACK")
 
-    adb("shell", "wm", "size", "1600x1000")
-    adb("shell", "wm", "density", "160")
+    unfolded_window()
+    open_library()
+    tap("Paper Lanterns")
+    find(DIVIDER)
+    find("Chapter 2")
+    capture("05e-foldable-inspector")
+    cover_window()
+    find("Chapter 2", timeout=60)
+    if any(node.get("content-desc") == DIVIDER for node in hierarchy().iter("node")):
+        raise AssertionError("Folded cover screen still contains the library divider")
+    capture("05f-folded-details")
+    adb("shell", "input", "keyevent", "BACK")
+    find("Paper Lanterns")
+
+    set_window("1600x1000", "160")
     open_library()
     tap("Paper Lanterns")
     before = find(DIVIDER)
