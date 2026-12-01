@@ -42,6 +42,7 @@ import ca.mpreg.webgpuviewer.renderer.Sampler
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.domain.ui.YomuWindowLayout
 import eu.kanade.presentation.reader.settings.TapZonesItems
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -97,7 +98,10 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
     val isDual = isPaged && when (dualPageView) {
         ReaderPreferences.DualPageView.NEVER -> false
         ReaderPreferences.DualPageView.ALWAYS -> true
-        ReaderPreferences.DualPageView.WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
+        ReaderPreferences.DualPageView.WIDE -> YomuWindowLayout.useWideReader(
+            configuration.screenWidthDp.toFloat(),
+            configuration.screenHeightDp.toFloat(),
+        )
     }
     val isSingle = isPaged && !isDual
 

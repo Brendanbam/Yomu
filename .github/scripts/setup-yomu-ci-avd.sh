@@ -4,7 +4,12 @@ set -euo pipefail
 test -e /dev/kvm || { echo "::error::KVM unavailable on this runner"; exit 1; }
 sudo chmod 666 /dev/kvm
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-image="system-images;android-34;google_apis;x86_64"
+api="${YOMU_EMULATOR_API:-34}"
+case "$api" in
+  34|37.0) ;;
+  *) echo "::error::Unsupported emulator API: $api"; exit 1 ;;
+esac
+image="system-images;android-${api};google_apis;x86_64"
 export ANDROID_USER_HOME="$RUNNER_TEMP/yomu-android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"

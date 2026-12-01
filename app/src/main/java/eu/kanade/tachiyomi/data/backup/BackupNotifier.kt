@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.backup
 
+import android.app.Notification
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
@@ -26,44 +27,45 @@ class BackupNotifier(
     private val context: Context,
     private val preferences: SecurityPreferences,
 ) {
-    private val progressNotificationBuilder = context.notificationBuilder(
+    private val largeIcon by lazy { BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher) }
+
+    // Restore jobs report progress concurrently; each notification needs its own mutable builder.
+    private fun progressNotificationBuilder() = context.notificationBuilder(
         Notifications.CHANNEL_BACKUP_RESTORE_PROGRESS,
     ) {
-        setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
+        setLargeIcon(largeIcon)
         setSmallIcon(R.drawable.ic_mihon)
         setAutoCancel(false)
         setOngoing(true)
         setOnlyAlertOnce(true)
     }
 
-    private val completeNotificationBuilder = context.notificationBuilder(
+    private fun completeNotificationBuilder() = context.notificationBuilder(
         Notifications.CHANNEL_BACKUP_RESTORE_COMPLETE,
     ) {
-        setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
+        setLargeIcon(largeIcon)
         setSmallIcon(R.drawable.ic_mihon)
         setAutoCancel(false)
     }
 
-    private fun NotificationCompat.Builder.show(id: Int) {
-        context.notify(id, build())
+    private fun NotificationCompat.Builder.show(id: Int): Notification {
+        return build().also { context.notify(id, it) }
     }
 
-    fun showBackupProgress(): NotificationCompat.Builder {
-        val builder = with(progressNotificationBuilder) {
+    fun showBackupProgress(): Notification {
+        val builder = with(progressNotificationBuilder()) {
             setContentTitle(context.stringResource(MR.strings.creating_backup))
 
             setProgress(0, 0, true)
         }
 
-        builder.show(Notifications.ID_BACKUP_PROGRESS)
-
-        return builder
+        return builder.show(Notifications.ID_BACKUP_PROGRESS)
     }
 
     fun showBackupError(error: String?) {
         context.cancelNotification(Notifications.ID_BACKUP_PROGRESS)
 
-        with(completeNotificationBuilder) {
+        with(completeNotificationBuilder()) {
             setContentTitle(context.stringResource(MR.strings.creating_backup_error))
             setContentText(error)
 
@@ -74,11 +76,10 @@ class BackupNotifier(
     fun showBackupComplete(file: UniFile) {
         context.cancelNotification(Notifications.ID_BACKUP_PROGRESS)
 
-        with(completeNotificationBuilder) {
+        with(completeNotificationBuilder()) {
             setContentTitle(context.stringResource(MR.strings.backup_created))
             setContentText(file.displayablePath)
 
-            clearActions()
             addAction(
                 MaterialSymbolsR.drawable.rounded_share,
                 context.stringResource(MR.strings.action_share),
@@ -94,8 +95,8 @@ class BackupNotifier(
         progress: Int = 0,
         maxAmount: Int = 100,
         sync: Boolean = false,
-    ): NotificationCompat.Builder {
-        val builder = with(progressNotificationBuilder) {
+    ): Notification {
+        val builder = with(progressNotificationBuilder()) {
             val contentTitle = if (sync) {
                 context.stringResource(MR.strings.syncing_library)
             } else {
@@ -110,7 +111,6 @@ class BackupNotifier(
             setProgress(maxAmount, progress, false)
             setOnlyAlertOnce(true)
 
-            clearActions()
             addAction(
                 MaterialSymbolsR.drawable.rounded_close,
                 context.stringResource(MR.strings.action_cancel),
@@ -118,15 +118,13 @@ class BackupNotifier(
             )
         }
 
-        builder.show(Notifications.ID_RESTORE_PROGRESS)
-
-        return builder
+        return builder.show(Notifications.ID_RESTORE_PROGRESS)
     }
 
     fun showRestoreError(error: String?) {
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
 
-        with(completeNotificationBuilder) {
+        with(completeNotificationBuilder()) {
             setContentTitle(context.stringResource(MR.strings.restoring_backup_error))
             setContentText(error)
 
@@ -155,7 +153,7 @@ class BackupNotifier(
             time.milliseconds.inWholeSeconds - (time.milliseconds.inWholeMinutes * 60),
         )
 
-        with(completeNotificationBuilder) {
+        with(completeNotificationBuilder()) {
             setContentTitle(contentTitle)
             setContentText(
                 context.pluralStringResource(
@@ -166,7 +164,6 @@ class BackupNotifier(
                 ),
             )
 
-            clearActions()
             if (errorCount > 0 && !path.isNullOrEmpty() && !file.isNullOrEmpty()) {
                 val destFile = File(path, file)
                 val uri = destFile.getUriCompat(context)

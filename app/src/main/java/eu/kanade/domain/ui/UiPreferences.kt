@@ -52,7 +52,7 @@ class UiPreferences(
     )
 
     fun categoryShelfMaterial(categoryId: Long): Preference<YomuShelfMaterial> =
-        preferenceStore.getEnum("yomu_category_shelf_material_$categoryId", YomuShelfMaterial.AUTO)
+        preferenceStore.getEnum(categoryShelfMaterialKey(categoryId), YomuShelfMaterial.AUTO)
 
     val yomuWeeklyReadingGoal: Preference<Int> = preferenceStore.getInt("yomu_weekly_reading_goal", 0)
 

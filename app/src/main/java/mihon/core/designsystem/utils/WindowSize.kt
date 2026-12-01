@@ -9,14 +9,14 @@ import androidx.compose.ui.unit.dp
 @ReadOnlyComposable
 fun isMediumWidthWindow(): Boolean {
     val configuration = LocalConfiguration.current
-    return configuration.screenWidthDp > MediumWidthWindowSize.value
+    return configuration.screenWidthDp >= MediumWidthWindowSize.value
 }
 
 @Composable
 @ReadOnlyComposable
 fun isExpandedWidthWindow(): Boolean {
     val configuration = LocalConfiguration.current
-    return configuration.screenWidthDp > ExpandedWidthWindowSize.value
+    return configuration.screenWidthDp >= ExpandedWidthWindowSize.value
 }
 
 val MediumWidthWindowSize = 600.dp

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 import android.content.Context
 import android.util.Log
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.ui.remapCategoryShelfMaterialKey
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -32,11 +33,13 @@ class PreferenceRestorer(
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
+        shelfBackupCategories: List<BackupCategory>,
     ) {
         restorePreferences(
             preferences,
             preferenceStore,
             backupCategories,
+            shelfBackupCategories,
         )
 
         LibraryUpdateWorker.setupTask(context)
@@ -54,12 +57,25 @@ class PreferenceRestorer(
         toRestore: List<BackupPreference>,
         preferenceStore: PreferenceStore,
         backupCategories: List<BackupCategory>? = null,
+        shelfBackupCategories: List<BackupCategory>? = null,
     ) {
-        val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
+        val allCategories = if (backupCategories != null || shelfBackupCategories != null) {
+            getCategories.await()
+        } else {
+            emptyList()
+        }
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
+        val categoryIds = shelfBackupCategories?.mapNotNull { backupCategory ->
+            categoriesByName[backupCategory.name]?.let { backupCategory.id to it.id }
+        }?.toMap()
         val prefs = preferenceStore.getAll()
-        toRestore.forEach { (key, value) ->
+        toRestore.forEach { (backupKey, value) ->
+            val key = if (shelfBackupCategories != null) {
+                remapCategoryShelfMaterialKey(backupKey, categoryIds) ?: return@forEach
+            } else {
+                backupKey
+            }
             try {
                 when (value) {
                     is IntPreferenceValue -> {

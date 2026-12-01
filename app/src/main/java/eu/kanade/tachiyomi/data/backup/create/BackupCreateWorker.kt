@@ -84,7 +84,7 @@ class BackupCreateWorker(private val context: Context, workerParams: WorkerParam
     override suspend fun getForegroundInfo(): ForegroundInfo {
         return ForegroundInfo(
             Notifications.ID_BACKUP_PROGRESS,
-            notifier.showBackupProgress().build(),
+            notifier.showBackupProgress(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else {

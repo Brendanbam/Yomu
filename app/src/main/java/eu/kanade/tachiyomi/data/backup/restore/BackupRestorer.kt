@@ -130,6 +130,7 @@ class BackupRestorer(
                 restoreAppPreferences(
                     backup.backupPreferences,
                     backup.backupCategories.takeIf { options.categories },
+                    backup.backupCategories,
                     restoreCategoriesJob,
                 )
             }
@@ -219,6 +220,7 @@ class BackupRestorer(
     private fun CoroutineScope.restoreAppPreferences(
         preferences: List<BackupPreference>,
         categories: List<BackupCategory>?,
+        shelfCategories: List<BackupCategory>,
         categoriesRestoreJob: Job?,
     ) = launch {
         ensureActive()
@@ -226,6 +228,7 @@ class BackupRestorer(
         preferenceRestorer.restoreApp(
             preferences,
             categories,
+            shelfCategories,
         )
 
         val progress = restoreProgress.incrementAndFetch()

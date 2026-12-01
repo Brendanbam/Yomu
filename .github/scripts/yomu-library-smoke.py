@@ -32,12 +32,20 @@ def hierarchy():
 def find(label, timeout=25):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        for node in hierarchy().iter("node"):
+        nodes = list(hierarchy().iter("node"))
+        for node in nodes:
             labels = (node.get("text", ""), node.get("content-desc", ""))
             if node.get("enabled") == "true" and any(
                 value.casefold() == label.casefold() or value.startswith(label + ", ") for value in labels
             ):
                 return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
+        # Android can show the immersive tutorial again after a window resize.
+        if any(node.get("resource-id") == "android:id/immersive_cling_title" for node in nodes):
+            for node in nodes:
+                if node.get("resource-id") == "android:id/ok" and node.get("package") == "android":
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+                    adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
+                    break
         time.sleep(0.3)
     raise AssertionError(f"{label!r} missing from the screen")
 
@@ -69,9 +77,22 @@ def open_library():
     find("Paper Lanterns", timeout=60)
 
 
+def set_window(size, density):
+    adb("shell", "wm", "size", size)
+    adb("shell", "wm", "density", density)
+
+
+def cover_window():
+    set_window("1080x1920", "420")
+
+
+def unfolded_window():
+    # 768dp wide before navigation and insets: a near-square inner display, not a large tablet.
+    set_window("1920x2040", "400")
+
+
 def restore_fixture():
-    adb("shell", "wm", "size", "1080x1920")
-    adb("shell", "wm", "density", "420")
+    cover_window()
     install_fixture()
     # A CI build can discover a newer published release during the first launch.
     with suppress(AssertionError):
@@ -130,16 +151,53 @@ def main():
         time.sleep(0.5)
     else:
         raise AssertionError("Restored local chapter did not open the reader")
-    # Fresh Android profiles can show a system tutorial over the full-screen reader.
-    with suppress(AssertionError):
-        tap("Got it", timeout=6)
+    find("5 / 6", timeout=45)
     capture("05b-local-reader")
+    adb("shell", "input", "keyevent", "PAGE_UP")
+    find("4 / 6")
+    unfolded_window()
+    find("4 / 6", timeout=60)
+    capture("05c-unfolded-reader")
+    cover_window()
+    find("4 / 6", timeout=60)
+    capture("05d-folded-reader")
     adb("shell", "input", "keyevent", "BACK")
     find("Chapter 2")
     adb("shell", "input", "keyevent", "BACK")
 
-    adb("shell", "wm", "size", "1600x1000")
-    adb("shell", "wm", "density", "160")
+    unfolded_window()
+    open_library()
+    tap("Paper Lanterns")
+    find(DIVIDER)
+    find("Chapter 2")
+    capture("05e-foldable-inspector")
+    cover_window()
+    find("Chapter 2", timeout=60)
+    if any(node.get("content-desc") == DIVIDER for node in hierarchy().iter("node")):
+        raise AssertionError("Folded cover screen still contains the library divider")
+    capture("05f-folded-details")
+    adb("shell", "input", "keyevent", "BACK")
+    find("Library")
+    find("Paper Lanterns")
+
+    # Expanding the inspector explicitly, then folding, must not reopen it after Back.
+    unfolded_window()
+    open_library()
+    tap("Paper Lanterns")
+    find(DIVIDER)
+    tap("Open full screen")
+    find("Chapter 2")
+    cover_window()
+    find("Chapter 2", timeout=60)
+    adb("shell", "input", "keyevent", "BACK")
+    find("Library")
+    find("Paper Lanterns")
+    time.sleep(2)
+    if any(node.get("text") == "Chapter 2" for node in hierarchy().iter("node")):
+        raise AssertionError("Back reopened the inspector after folding full-screen details")
+    capture("05g-folded-back-to-library")
+
+    set_window("1600x1000", "160")
     open_library()
     tap("Paper Lanterns")
     before = find(DIVIDER)

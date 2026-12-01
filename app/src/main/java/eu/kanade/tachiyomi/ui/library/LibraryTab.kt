@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.ui.YomuWindowLayout
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
@@ -81,6 +82,7 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
+import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
@@ -114,6 +116,7 @@ fun LibraryTab() {
 
     val splitPaneEnabled by remember { context.appGraph.uiPreferences.yomuTabletSplitPane }.collectAsState()
     var inspectedMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedInspectorMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -204,17 +207,36 @@ fun LibraryTab() {
             }
             else -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val useSplitPane = splitPaneEnabled && maxWidth >= 840.dp && !state.selectionMode
+                    val split = YomuWindowLayout.librarySplit(maxWidth.value)
+                    val supportsSplitPane = splitPaneEnabled && split != null
+                    val useSplitPane = supportsSplitPane && !state.selectionMode
                     val showInspector = useSplitPane && inspectedMangaId != null
                     var libraryFraction by rememberSaveable { mutableStateOf(0.56f) }
-                    val dividerWidth = 48.dp
+                    val dividerWidth = YomuWindowLayout.DIVIDER_WIDTH_DP.dp
                     val panelWidth = (maxWidth - dividerWidth).coerceAtLeast(1.dp)
                     val availableWidthPx = with(LocalDensity.current) { panelWidth.toPx() }
-                    val minFraction = (360.dp / panelWidth).coerceIn(0.25f, 0.5f)
-                    val maxFraction = (1f - 320.dp / panelWidth).coerceIn(0.5f, 0.75f)
+                    val minFraction = split?.minimum ?: 0.25f
+                    val maxFraction = split?.maximum ?: 0.75f
                     val fraction = libraryFraction.coerceIn(minFraction, maxFraction)
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val dividerLabel = stringResource(MR.strings.yomu_tablet_resize_panels)
+
+                    val currentRoute = navigator.current
+                    LaunchedEffect(supportsSplitPane, state.selectionMode, inspectedMangaId, currentRoute) {
+                        if (currentRoute != HomeRoute) return@LaunchedEffect
+                        if (!supportsSplitPane && !state.selectionMode) {
+                            inspectedMangaId?.let { mangaId ->
+                                inspectedMangaId = null
+                                // A full-screen inspector already has its own route; Back must not reopen it.
+                                if (expandedInspectorMangaId != mangaId) {
+                                    navigator.push(MangaRoute(mangaId))
+                                }
+                                expandedInspectorMangaId = null
+                            }
+                        } else if (supportsSplitPane) {
+                            expandedInspectorMangaId = null
+                        }
+                    }
 
                     BackHandler(enabled = showInspector) { inspectedMangaId = null }
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -338,7 +360,10 @@ fun LibraryTab() {
                                         SplitPaneMangaDetailsHost(
                                             mangaId = mangaId,
                                             onClose = { inspectedMangaId = null },
-                                            onExpandFullScreen = { navigator.push(MangaRoute(mangaId)) },
+                                            onExpandFullScreen = {
+                                                expandedInspectorMangaId = mangaId
+                                                navigator.push(MangaRoute(mangaId))
+                                            },
                                         )
                                     }
                                 }
