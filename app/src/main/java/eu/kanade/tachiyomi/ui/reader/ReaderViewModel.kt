@@ -61,12 +61,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -298,21 +293,6 @@ class ReaderViewModel(
     private var downloadAheadChapterId: Long? = null
 
     init {
-        // To save state
-        state.map { it.viewerChapters?.currChapter }
-            .distinctUntilChanged()
-            .filterNotNull()
-            .onEach { currentChapter ->
-                if (chapterPageIndex >= 0) {
-                    // Restore from SavedState
-                    currentChapter.requestedPage = chapterPageIndex
-                } else if (!currentChapter.chapter.read) {
-                    currentChapter.requestedPage = currentChapter.chapter.lastPageRead
-                }
-                chapterId = currentChapter.chapter.id
-            }
-            .launchIn(viewModelScope)
-
         if (hasValidArgs) {
             viewModelScope.launch { init() }
         }
@@ -393,6 +373,15 @@ class ReaderViewModel(
 
         withContext(Dispatchers.Main) {
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)
+            chapter.requestedPage = resolveReaderPage(
+                chapter.chapter.id,
+                chapterId,
+                chapterPageIndex,
+                chapter.requestedPage,
+                chapter.pages.orEmpty().size,
+            )
+            chapterId = chapter.chapter.id
+            chapterPageIndex = chapter.requestedPage
             mutableState.update {
                 // Add new references first to avoid unnecessary recycling
                 newChapters.ref()
@@ -637,6 +626,7 @@ class ReaderViewModel(
             it.copy(currentPage = pageIndex + 1)
         }
         readerChapter.requestedPage = pageIndex
+        chapterId = readerChapter.chapter.id
         chapterPageIndex = pageIndex
 
         if (incognitoMode || page.status is Page.State.Error) return
@@ -827,10 +817,6 @@ class ReaderViewModel(
             val updatedManga = getManga.await(manga.id)
             val currChapters = state.value.viewerChapters
             if (currChapters != null) {
-                // Save current page
-                val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.lastPageRead
-
                 mutableState.update { it.copy(manga = updatedManga) }
                 eventChannel.send(Event.ReloadViewerChapters)
             }
@@ -863,10 +849,6 @@ class ReaderViewModel(
             val updatedManga = getManga.await(manga.id)
             val currChapters = state.value.viewerChapters
             if (currChapters != null) {
-                // Save current page
-                val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.lastPageRead
-
                 mutableState.update { it.copy(manga = updatedManga) }
                 eventChannel.send(Event.SetOrientation(getMangaOrientation()))
                 eventChannel.send(Event.ReloadViewerChapters)
