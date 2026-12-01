@@ -32,12 +32,20 @@ def hierarchy():
 def find(label, timeout=25):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        for node in hierarchy().iter("node"):
+        nodes = list(hierarchy().iter("node"))
+        for node in nodes:
             labels = (node.get("text", ""), node.get("content-desc", ""))
             if node.get("enabled") == "true" and any(
                 value.casefold() == label.casefold() or value.startswith(label + ", ") for value in labels
             ):
                 return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
+        # Android can show the immersive tutorial again after a window resize.
+        if any(node.get("resource-id") == "android:id/immersive_cling_title" for node in nodes):
+            for node in nodes:
+                if node.get("resource-id") == "android:id/ok" and node.get("package") == "android":
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+                    adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
+                    break
         time.sleep(0.3)
     raise AssertionError(f"{label!r} missing from the screen")
 
@@ -143,9 +151,6 @@ def main():
         time.sleep(0.5)
     else:
         raise AssertionError("Restored local chapter did not open the reader")
-    # Fresh Android profiles can show a system tutorial over the full-screen reader.
-    with suppress(AssertionError):
-        tap("Got it", timeout=6)
     find("5 / 6", timeout=45)
     capture("05b-local-reader")
     adb("shell", "input", "keyevent", "PAGE_UP")
