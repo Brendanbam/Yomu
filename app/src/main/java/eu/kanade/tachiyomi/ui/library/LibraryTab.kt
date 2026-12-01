@@ -82,6 +82,7 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
+import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
@@ -222,6 +223,7 @@ fun LibraryTab() {
 
                     val currentRoute = navigator.current
                     LaunchedEffect(supportsSplitPane, state.selectionMode, inspectedMangaId, currentRoute) {
+                        if (currentRoute != HomeRoute) return@LaunchedEffect
                         if (!supportsSplitPane && !state.selectionMode) {
                             inspectedMangaId?.let { mangaId ->
                                 inspectedMangaId = null
@@ -231,7 +233,7 @@ fun LibraryTab() {
                                 }
                                 expandedInspectorMangaId = null
                             }
-                        } else if (supportsSplitPane && currentRoute !is MangaRoute) {
+                        } else if (supportsSplitPane) {
                             expandedInspectorMangaId = null
                         }
                     }
