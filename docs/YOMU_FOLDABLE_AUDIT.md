@@ -14,10 +14,10 @@ physical inches, so the same behavior works in split-screen and on other foldabl
 | Backup and sync restore | The baseline emulator run failed with a ConcurrentModificationException in BackupNotifier.showRestoreProgress while restore jobs ran concurrently. Build a fresh notification each time rather than sharing a mutable builder. | Existing restored-library emulator fixture |
 | Library and navigation | The 840dp content threshold and smallest-screen classification excluded medium unfolded windows. Size navigation to the window, calculate pane minimums after the rail and divider, cap cover columns, and move inspector details to a full-screen route on folding. | Window layout tests and cover/inner/expanded emulator scenarios |
 | Reader | A prior chapter's saved page index could be applied to a different chapter; chapter and page now resolve together before publishing viewer state. Preserve the requested page through viewer settings changes, and recognize near-square wide reading windows. | Reader position and layout tests; read a local chapter, move a page, resize twice, check the page indicator |
-| Category appearance | Category shelf material keys contain database IDs. Remap the old IDs to the restored category IDs by category name, rather than applying a material to an unrelated category. | Category shelf preference tests |
+| Category appearance | Category shelf material keys contain database IDs. Remap old IDs to matching category names even for settings-only restores; skip unmapped custom IDs to avoid applying a style to an unrelated category. | Category shelf preference tests |
 | Downloads and library updates | Reusing mutable notification builders could carry old actions or private manga titles into later updates. Build individual notifications, snapshot the pages for progress, preserve throttling, and respect hidden notification content on error. | Existing download tests and full project checks; live concurrent download and notification privacy checks remain manual |
 | Source browsing | Explicit column settings can become too dense on a cover display or in a narrow window. Bound columns by the available grid width. | Layout tests; manual browsing with installed sources |
-| Navigation lifecycle | An inspector already explicitly opened full screen must not reopen itself when Back is pressed after folding. Preserve the expanded-route state and test this transition. | Emulator fold-after-expand scenario |
+| Navigation lifecycle | An inspector already explicitly opened full screen must not reopen itself when Back is pressed after folding. Preserve the expanded-route state, only promote details when Home is active, and test this transition. | Emulator fold-after-expand scenario |
 
 ## Broader review and release gates
 
@@ -32,7 +32,8 @@ physical inches, so the same behavior works in split-screen and on other foldabl
 - Live integrations: installed third-party sources, tracking-service authentication, downloads
   under network changes, and storage-provider behavior require live test accounts or a device.
 - Accessibility, physical fold posture, keyboard input, system font scaling, refresh rate,
-  battery usage, and GPU/page rendering: test on the actual Pixel Fold, and measure rather
+  battery usage, rapid resizing at chapter transitions, and GPU/page rendering (including WIDE
+  double-page mode): test on the actual Pixel Fold, and measure rather
   than claim unmeasured performance improvements.
 - Signed upgrade: verify the signing certificate and preservation of an established library
   before releasing a production APK. The CI build is not a signed-upgrade substitute.
@@ -40,7 +41,7 @@ physical inches, so the same behavior works in split-screen and on other foldabl
 ## CI matrix
 
 Run formatting, unit tests, SQLDelight migrations, full Gradle check, dependency review,
-release APK assembly, and the emulator suite with cover (approximately 411dp), near-square
+release APK assembly, and the emulator suite on Android 14 and Android 17 with cover (approximately 411dp), near-square
 inner (approximately 768dp), and large tablet widths. The simulated sizes are approximate
 window scenarios; they are not hardware posture or Pixel-specific emulator images.
 

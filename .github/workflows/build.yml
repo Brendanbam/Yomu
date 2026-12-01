@@ -93,10 +93,16 @@ jobs:
           path: app/build/outputs/mapping/release
 
   emulator-smoke:
-    name: Android library restore and tablet smoke test
+    name: Android ${{ matrix.api }} library restore and foldable smoke test
     needs: build
     runs-on: 'ubuntu-26.04'
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['34', '37.0']
+    env:
+      YOMU_EMULATOR_API: ${{ matrix.api }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,6 +123,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: emulator-smoke-${{ github.sha }}
+          name: emulator-smoke-${{ matrix.api }}-${{ github.sha }}
           path: smoke-results/
           if-no-files-found: warn
