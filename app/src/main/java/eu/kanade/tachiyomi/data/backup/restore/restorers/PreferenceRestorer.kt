@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 import android.content.Context
 import android.util.Log
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.ui.remapCategoryShelfMaterialKey
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -58,8 +59,12 @@ class PreferenceRestorer(
         val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
+        val categoryIds = backupCategories?.mapNotNull { backupCategory ->
+            categoriesByName[backupCategory.name]?.let { backupCategory.id to it.id }
+        }?.toMap()
         val prefs = preferenceStore.getAll()
-        toRestore.forEach { (key, value) ->
+        toRestore.forEach { (backupKey, value) ->
+            val key = remapCategoryShelfMaterialKey(backupKey, categoryIds) ?: return@forEach
             try {
                 when (value) {
                     is IntPreferenceValue -> {
