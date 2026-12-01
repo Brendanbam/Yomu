@@ -68,31 +68,27 @@ class LibraryUpdateNotifier(
         BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
     }
 
-    /**
-     * Cached progress notification to avoid creating a lot.
-     */
-    val progressNotificationBuilder by lazy {
-        context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
-            setContentTitle(context.stringResource(MR.strings.app_name))
-            setSmallIcon(MaterialSymbolsR.drawable.rounded_refresh)
-            setLargeIcon(notificationBitmap)
-            setOngoing(true)
-            setOnlyAlertOnce(true)
-            addAction(
-                MaterialSymbolsR.drawable.rounded_close,
-                context.stringResource(MR.strings.action_cancel),
-                cancelIntent,
-            )
-        }
+    private fun progressNotificationBuilder() = context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
+        setContentTitle(context.stringResource(MR.strings.app_name))
+        setSmallIcon(MaterialSymbolsR.drawable.rounded_refresh)
+        setLargeIcon(notificationBitmap)
+        setOngoing(true)
+        setOnlyAlertOnce(true)
+        addAction(
+            MaterialSymbolsR.drawable.rounded_close,
+            context.stringResource(MR.strings.action_cancel),
+            cancelIntent,
+        )
     }
+
+    fun foregroundNotification(): Notification = progressNotificationBuilder().build()
 
     private var lastProgressNotificationTime = 0L
 
     /**
      * Shows the notification containing the currently updating manga and the progress.
      *
-     * Called from several update coroutines at once, so it shares the builder under a lock and skips updates that
-     * come faster than the system would show them anyway.
+     * Called from several update coroutines at once, so throttle updates under a lock.
      *
      * @param manga the manga that are being updated.
      * @param current the current progress.
@@ -104,22 +100,22 @@ class LibraryUpdateNotifier(
         if (current < total && now - lastProgressNotificationTime < NOTIF_PROGRESS_INTERVAL_MS) return
         lastProgressNotificationTime = now
 
-        progressNotificationBuilder
+        val builder = progressNotificationBuilder()
             .setContentTitle(
                 context.stringResource(
                     MR.strings.notification_updating_progress,
-                    percentFormatter.format(current.toFloat() / total),
+                    percentFormatter.format(if (total > 0) current.toFloat() / total else 0f),
                 ),
             )
 
         if (!securityPreferences.hideNotificationContent.get()) {
             val updatingText = manga.joinToString("\n") { it.title.chop(40) }
-            progressNotificationBuilder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
         }
 
         context.notify(
             Notifications.ID_LIBRARY_PROGRESS,
-            progressNotificationBuilder
+            builder
                 .setProgress(total, current, false)
                 .build(),
         )
