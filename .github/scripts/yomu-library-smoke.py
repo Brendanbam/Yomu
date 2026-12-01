@@ -172,7 +172,25 @@ def main():
         raise AssertionError("Folded cover screen still contains the library divider")
     capture("05f-folded-details")
     adb("shell", "input", "keyevent", "BACK")
+    find("Library")
     find("Paper Lanterns")
+
+    # Expanding the inspector explicitly, then folding, must not reopen it after Back.
+    unfolded_window()
+    open_library()
+    tap("Paper Lanterns")
+    find(DIVIDER)
+    tap("Open full screen")
+    find("Chapter 2")
+    cover_window()
+    find("Chapter 2", timeout=60)
+    adb("shell", "input", "keyevent", "BACK")
+    find("Library")
+    find("Paper Lanterns")
+    time.sleep(2)
+    if any(node.get("text") == "Chapter 2" for node in hierarchy().iter("node")):
+        raise AssertionError("Back reopened the inspector after folding full-screen details")
+    capture("05g-folded-back-to-library")
 
     set_window("1600x1000", "160")
     open_library()

@@ -115,6 +115,7 @@ fun LibraryTab() {
 
     val splitPaneEnabled by remember { context.appGraph.uiPreferences.yomuTabletSplitPane }.collectAsState()
     var inspectedMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedInspectorMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -219,12 +220,19 @@ fun LibraryTab() {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val dividerLabel = stringResource(MR.strings.yomu_tablet_resize_panels)
 
-                    LaunchedEffect(supportsSplitPane, state.selectionMode, inspectedMangaId) {
+                    val currentRoute = navigator.current
+                    LaunchedEffect(supportsSplitPane, state.selectionMode, inspectedMangaId, currentRoute) {
                         if (!supportsSplitPane && !state.selectionMode) {
                             inspectedMangaId?.let { mangaId ->
                                 inspectedMangaId = null
-                                navigator.push(MangaRoute(mangaId))
+                                // A full-screen inspector already has its own route; Back must not reopen it.
+                                if (expandedInspectorMangaId != mangaId) {
+                                    navigator.push(MangaRoute(mangaId))
+                                }
+                                expandedInspectorMangaId = null
                             }
+                        } else if (supportsSplitPane && currentRoute !is MangaRoute) {
+                            expandedInspectorMangaId = null
                         }
                     }
 
@@ -350,7 +358,10 @@ fun LibraryTab() {
                                         SplitPaneMangaDetailsHost(
                                             mangaId = mangaId,
                                             onClose = { inspectedMangaId = null },
-                                            onExpandFullScreen = { navigator.push(MangaRoute(mangaId)) },
+                                            onExpandFullScreen = {
+                                                expandedInspectorMangaId = mangaId
+                                                navigator.push(MangaRoute(mangaId))
+                                            },
                                         )
                                     }
                                 }
