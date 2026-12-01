@@ -7,8 +7,8 @@ private const val CATEGORY_SHELF_MATERIAL_PREFIX = "yomu_category_shelf_material
 internal fun categoryShelfMaterialKey(categoryId: Long) = "$CATEGORY_SHELF_MATERIAL_PREFIX$categoryId"
 
 internal fun remapCategoryShelfMaterialKey(key: String, categoryIds: Map<Long, Long>?): String? {
-    if (!key.startsWith(CATEGORY_SHELF_MATERIAL_PREFIX) || categoryIds == null) return key
+    if (!key.startsWith(CATEGORY_SHELF_MATERIAL_PREFIX)) return key
     val oldId = key.removePrefix(CATEGORY_SHELF_MATERIAL_PREFIX).toLongOrNull() ?: return null
-    val newId = categoryIds[oldId] ?: oldId.takeIf { it == Category.UNCATEGORIZED_ID } ?: return null
+    val newId = categoryIds?.get(oldId) ?: oldId.takeIf { it == Category.UNCATEGORIZED_ID } ?: return null
     return categoryShelfMaterialKey(newId)
 }

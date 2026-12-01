@@ -21,6 +21,8 @@ class CategoryShelfPreferenceTest {
             "yomu_category_shelf_material_2"
         remapCategoryShelfMaterialKey("yomu_shelf_material", emptyMap()) shouldBe "yomu_shelf_material"
         remapCategoryShelfMaterialKey("yomu_category_shelf_material_invalid", emptyMap()) shouldBe null
-        remapCategoryShelfMaterialKey(categoryShelfMaterialKey(4L), null) shouldBe "yomu_category_shelf_material_4"
+        remapCategoryShelfMaterialKey(categoryShelfMaterialKey(4L), null) shouldBe null
+        remapCategoryShelfMaterialKey(categoryShelfMaterialKey(0L), null) shouldBe
+            "yomu_category_shelf_material_0"
     }
 }

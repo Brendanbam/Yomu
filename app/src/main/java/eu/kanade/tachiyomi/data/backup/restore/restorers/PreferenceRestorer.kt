@@ -33,11 +33,13 @@ class PreferenceRestorer(
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
+        shelfBackupCategories: List<BackupCategory>,
     ) {
         restorePreferences(
             preferences,
             preferenceStore,
             backupCategories,
+            shelfBackupCategories,
         )
 
         LibraryUpdateWorker.setupTask(context)
@@ -55,16 +57,25 @@ class PreferenceRestorer(
         toRestore: List<BackupPreference>,
         preferenceStore: PreferenceStore,
         backupCategories: List<BackupCategory>? = null,
+        shelfBackupCategories: List<BackupCategory>? = null,
     ) {
-        val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
+        val allCategories = if (backupCategories != null || shelfBackupCategories != null) {
+            getCategories.await()
+        } else {
+            emptyList()
+        }
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
-        val categoryIds = backupCategories?.mapNotNull { backupCategory ->
+        val categoryIds = shelfBackupCategories?.mapNotNull { backupCategory ->
             categoriesByName[backupCategory.name]?.let { backupCategory.id to it.id }
         }?.toMap()
         val prefs = preferenceStore.getAll()
         toRestore.forEach { (backupKey, value) ->
-            val key = remapCategoryShelfMaterialKey(backupKey, categoryIds) ?: return@forEach
+            val key = if (shelfBackupCategories != null) {
+                remapCategoryShelfMaterialKey(backupKey, categoryIds) ?: return@forEach
+            } else {
+                backupKey
+            }
             try {
                 when (value) {
                     is IntPreferenceValue -> {
